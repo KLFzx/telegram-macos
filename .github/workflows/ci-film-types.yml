@@ -1,0 +1,230 @@
+name: Film types on Linux and Windows
+
+on:
+  push:
+    branches: [ci-film-types]
+
+permissions:
+  contents: read
+
+env:
+  BASE: 77033e3ed7d128e9a03cfd3c438e678c50fa03a4
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+
+jobs:
+  linux:
+    name: PlatformServices on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 50
+      - name: Prepare
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          echo "RUN=docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD/packages/PlatformServices $SWIFT_IMAGE" >> "$GITHUB_ENV"
+      - name: Tests with the change
+        run: |
+          $RUN swift test --filter 'PlatformServicesTests|PlatformLinuxTests'
+      - name: New tests must fail without the change
+        run: |
+          git checkout "$BASE" -- packages/PlatformServices/Sources
+          if $RUN swift test --filter 'PlatformImageTypesTests|PortalFilePanelsTests' > before.txt 2>&1; then cat before.txt; exit 1; fi
+          grep -E "error:|Executed" before.txt
+          for name in testExtensionsResolveIgnoringCase testDesktopMovieTypesRoundTrip testPickedFilmsArriveAndUnknownFilesFail testPhotoSelectionImportsOrderedMediaUpToLimit; do
+            grep -q "error: .*\.$name" before.txt || { echo "$name did not fail"; exit 1; }
+          done
+
+  windows:
+    name: PlatformServices on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Tests with the change
+        run: python tools/test-linux-parsers PlatformServicesTests PlatformWindowsTests
+
+  films:
+    name: Small films
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Make the films
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          mkdir films && cd films
+          make() { ffmpeg -nostdin -v error -y -f lavfi -i testsrc2=s=176x144:r=25:d=1 -f lavfi -i sine=d=1 "$@"; }
+          h264="-c:v libx264 -pix_fmt yuv420p"
+          make $h264 -c:a aac h264.3gp
+          make $h264 -c:a aac h264.3g2
+          make $h264 -c:a aac -f mp4 h264.mpg4
+          make $h264 -c:a aac h264.flv
+          make $h264 -c:a aac h264.ts
+          make $h264 -c:a ac3 -f mpegts -mpegts_m2ts_mode 1 h264-ac3.mts
+          make -c:v mpeg2video -c:a mp2 mpeg2.mpg
+          make -c:v wmv2 -c:a wmav2 wmv2.wmv
+          cp h264.3gp h264.3gpp
+          cp h264.3g2 h264.3gp2
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: films
+          path: films
+
+  helper:
+    name: FFmpeg helper opens the films
+    needs: films
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: films
+          path: films
+      - name: Swift with the FFmpeg of the system
+        run: |
+          printf 'FROM swift:6.4.4-noble\nRUN apt-get update -qq && apt-get install -y -qq libavformat-dev libavcodec-dev libswresample-dev libavutil-dev && dpkg -l libavformat-dev | tail -1\n' | docker build --progress plain -t swift-ffmpeg -
+          echo "RUN=docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --env MEDIA_DECODE_FFMPEG=1 --env FILMS=$PWD/films --volume $PWD:$PWD --workdir $PWD/packages/MediaDecodeXPC swift-ffmpeg" >> "$GITHUB_ENV"
+      - name: Test over the real helper process
+        run: |
+          cat > packages/MediaDecodeXPC/Tests/MediaDecodeSessionTests/FilmTypesTests.swift <<'SWIFT'
+          import Foundation
+          import IsolatedProcess
+          @testable import MediaDecodeXPC
+          import PlatformServices
+          import XCTest
+
+          private final class FilmInput: MediaDecodeInputSource {
+              private let data: Data
+
+              init(_ data: Data) { self.data = data }
+
+              func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
+                  let start = min(Int(offset), data.count)
+                  reply(data.subdata(in: start ..< min(start + Int(count), data.count)))
+              }
+          }
+
+          final class FilmTypesTests: XCTestCase {
+              private func value<Value>(_ start: (@escaping (Value) -> Void) -> Void) throws -> Value {
+                  let answered = DispatchSemaphore(value: 0)
+                  var result: Value?
+                  start { value in
+                      result = value
+                      answered.signal()
+                  }
+                  XCTAssertEqual(answered.wait(timeout: .now() + 20), .success)
+                  return try XCTUnwrap(result)
+              }
+
+              private func count(_ name: String, audio: Bool) throws -> Int {
+                  let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["FILMS"])
+                  let data = try Data(contentsOf: URL(fileURLWithPath: folder).appendingPathComponent(name))
+                  let helpers = ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+                  let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+                  let client = MediaDecodeClient { service }
+                  let stream = try value { client.open(input: FilmInput(data), size: Int64(data.count), identity: UUID().uuidString, audio: audio, completion: $0) }.get()
+                  defer { stream.close() }
+                  var count = 0
+                  while try value({ stream.read(completion: $0) }).get() != nil { count += 1 }
+                  return count
+              }
+
+              func testFilmsOfTheNewTypesPlay() throws {
+                  for name in ["h264.3gp", "h264.3gpp", "h264.3g2", "h264.3gp2", "h264.mpg4"] {
+                      let pictures = try count(name, audio: false), sounds = try count(name, audio: true)
+                      print("\(name): \(pictures) pictures, \(sounds) sounds")
+                      XCTAssertEqual(pictures, 25, name)
+                      XCTAssertGreaterThan(sounds, 0, name)
+                  }
+              }
+
+              func testTypesLeftOutDoNotPlayWhole() throws {
+                  for name in ["mpeg2.mpg", "wmv2.wmv", "h264.flv"] {
+                      XCTAssertThrowsError(try count(name, audio: false), name)
+                      print("\(name): not opened")
+                  }
+                  XCTAssertThrowsError(try count("h264-ac3.mts", audio: true))
+                  let pictures = try count("h264-ac3.mts", audio: false)
+                  print("h264-ac3.mts: \(pictures) pictures, sound not opened")
+              }
+          }
+          SWIFT
+          $RUN swift test --filter FilmTypesTests
+
+  loom-media:
+    name: loom_media opens the films on ${{ matrix.os }}
+    needs: films
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: films
+          path: films
+      - name: Loom
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --depth 1 -- packages/Loom
+      - uses: ./packages/Loom/.github/actions/setup-ffmpeg
+      - name: Test over loom_media
+        run: |
+          cat > packages/Loom/Devkit/media/tests/film_types.rs <<'RUST'
+          use loom_media::*;
+          use std::{env, fs, path::Path};
+
+          #[test]
+          fn films_of_the_new_types_open() {
+              let folder = env::var("FILMS").expect("FILMS names the folder with the films");
+              let folder = Path::new(&folder);
+              let open = |name: &str| {
+                  let bytes = fs::read(folder.join(name)).unwrap();
+                  loom_media_open_bytes(bytes.as_slice().into())
+              };
+              for name in ["h264.3gp", "h264.3gpp", "h264.3g2", "h264.3gp2", "h264.mpg4"] {
+                  let id = open(name);
+                  assert_ne!(id, 0, "{name}");
+                  let (width, height) = (loom_media_width(id), loom_media_height(id));
+                  let mut pixels = vec![0; (width * height * 4) as usize];
+                  assert!(loom_media_frame_at(id, 0.5, pixels.as_mut_slice().into()), "{name}");
+                  assert!(pixels.chunks_exact(4).any(|pixel| pixel[..3] != [0; 3]), "{name}");
+                  println!("{name}: {width}x{height}, {} frames, {:.2} s", loom_media_frame_count(id), loom_media_duration(id));
+                  assert_eq!((width, height, loom_media_frame_count(id)), (176, 144, 25), "{name}");
+                  loom_media_close(id);
+              }
+              for name in ["mpeg2.mpg", "wmv2.wmv", "h264.flv", "h264.ts", "h264-ac3.mts"] {
+                  assert_eq!(open(name), 0, "{name}");
+                  println!("{name}: not opened");
+              }
+          }
+          RUST
+          export FILMS="$PWD/films"
+          if command -v cygpath > /dev/null; then FILMS="$(cygpath -m "$FILMS")"; export FILMS; fi
+          cd packages/Loom/Devkit/media
+          cargo test --release --locked --test film_types -- --nocapture
