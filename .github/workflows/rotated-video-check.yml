@@ -1,0 +1,75 @@
+name: Rotated video size on Linux and Windows
+
+on:
+  push:
+    branches: [ci-rotated-video]
+
+permissions:
+  contents: read
+
+env:
+  BASE: e72fc4c7bbea484776eddd7d7064edeae4c1a5d3
+
+jobs:
+  ffmpeg:
+    name: Linux with FFmpeg, ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [noble, resolute]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Swift with the FFmpeg of the system
+        run: |
+          printf 'FROM swift:6.4.4-%s\nRUN apt-get update -qq && apt-get install -y -qq libavformat-dev libavcodec-dev libswresample-dev libavutil-dev && dpkg -l libavformat-dev | tail -1\n' ${{ matrix.image }} | docker build --progress plain -t swift-ffmpeg -
+          echo "RUN_TESTS=docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --env MEDIA_DECODE_FFMPEG=1 --volume $PWD:$PWD --workdir $PWD/packages/MediaDecodeXPC swift-ffmpeg" >> "$GITHUB_ENV"
+      - name: Tests with the change
+        run: $RUN_TESTS swift test
+      - name: New tests must fail without the change
+        run: |
+          git checkout "$BASE" -- packages/MediaDecodeXPC/Sources
+          if $RUN_TESTS swift test --filter MediaDecodeProcessTests > before.txt 2>&1; then cat before.txt; exit 1; fi
+          grep -E "error:|Executed" before.txt
+          test "$(grep -oE "error: MediaDecodeProcessTests\.\w+" before.txt | sort -u | wc -l)" = 2
+
+  linux:
+    name: Linux without FFmpeg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and test
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          prefix="docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          tools/test-linux-parsers MediaCrashJournalTests MediaDecodeXPCTests AudioFeatureExtractionTests WallpaperCacheCoreTests --prefix "$prefix"
+          tools/test-linux-packages MediaDecodeXPC --prefix "$prefix"
+
+  windows:
+    name: Windows without FFmpeg
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Tests
+        run: python tools/test-linux-parsers MediaCrashJournalTests AudioFeatureExtractionTests WallpaperCacheCoreTests
