@@ -1,0 +1,55 @@
+name: Dates with a time on Linux and Windows
+
+on:
+  push:
+    branches: [ci-dates]
+
+permissions:
+  contents: read
+
+jobs:
+  finder:
+    name: Finder on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Prepare
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          echo "PREFIX=docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE" >> "$GITHUB_ENV"
+      - name: Tests with the change
+        run: tools/test-linux-parsers InputViewTests --prefix "$PREFIX"
+      - name: New tests must fail without the change
+        if: ${{ !cancelled() }}
+        run: |
+          git checkout d399be59e472934f8c8df915124b4a2c2693a4db -- packages/InputView/Sources
+          if tools/test-linux-parsers InputViewTests --prefix "$PREFIX" > before.txt 2>&1; then cat before.txt; exit 1; fi
+          grep -E "error:|Executed" before.txt | cut -c1-300
+          grep -q "error: DateWithTimeTests\.testTheOwnDateFormatOfALanguage\b" before.txt
+          grep -q "error: DateWithTimeTests\.testShortHourWordsAfterTheWordBeforeATime\b" before.txt
+
+  windows:
+    name: Finder on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Tests
+        run: python tools/test-linux-parsers InputViewTests
