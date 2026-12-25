@@ -143,6 +143,28 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    func testLockdownModeIsTurnedOnAndOffAndKeptForTheNextStart() throws {
+        let question = "Turn Off Lockdown Mode?", right = ["--key", "right", "--wait", "1"]
+        func page(_ steps: [String] = []) throws -> [[String: Any]] {
+            let result = try run(["--day", "--open", "settings.lockdown", "--size", "900x1650", "--wait", "3"] + steps)
+            XCTAssertEqual(result.status, 0, result.log)
+            return result.elements
+        }
+        let tap = ["--tap", "enabled", "--wait", "2"]
+        XCTAssertEqual(try isOn("enabled", page(tap + ["--tap", "dismiss", "--wait", "2"])), false)
+        let on = try page(tap + ["--tap", "modal.accept", "--wait", "2"])
+        XCTAssertEqual(isOn("enabled", on), true)
+        XCTAssertTrue(texts(on).contains("Links and browser"), "\(texts(on))")
+        let asked = try page(tap + right)
+        XCTAssertEqual(isOn("enabled", asked), true)
+        XCTAssertTrue(texts(asked).contains(question), "\(texts(asked))")
+        XCTAssertEqual(try isOn("enabled", page(tap + right + right + ["--key", "return", "--wait", "3"])), true)
+        let off = try page(tap + right + right + right + right + ["--key", "return", "--wait", "3"])
+        XCTAssertEqual(isOn("enabled", off), false)
+        XCTAssertFalse(texts(off).contains(question), "\(texts(off))")
+        XCTAssertEqual(try isOn("enabled", page()), false)
+    }
+
     func testWithoutAnAccountTheSignInIsShownAndLeadsToThePhoneNumber() throws {
         XCTAssertTrue(try page(shows: "Log in to Telegram by QR Code").contains("Log in by phone number"))
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
