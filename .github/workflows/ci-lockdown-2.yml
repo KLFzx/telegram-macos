@@ -1,0 +1,103 @@
+name: Lockdown Mode on Linux
+
+on:
+  push:
+    branches: [ci-lockdown-2]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: The app on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      LINK: -Xlinker -lfreetype -Xlinker -lfontconfig
+      TEST: ScreensTests.testLockdownModeIsTurnedOnAndOffAndKeptForTheNextStart
+      TELEGRAM_ENGINE: ${{ github.workspace }}/.engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Public sources
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          git config submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
+          git submodule update --init -- packages/Loom
+          git clone --quiet --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+          git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+      - name: Swift with the libraries of the window
+        run: |
+          printf '%s\n' 'FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64' \
+            'RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential ca-certificates cmake curl git libasound2-dev libcurl4-openssl-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libxml2-dev mesa-vulkan-drivers perl pkg-config python3 zlib1g-dev' \
+            | docker build --quiet -t swift-window -
+          rustc --version
+          echo "RUN_IN=docker run --rm --user $(id -u):$(id -g) --env HOME=/tmp --env TELEGRAM_ENGINE --env LOOM_HOST_LIBRARY=$PWD/packages/Loom/Devkit/gpui/target/release --env CARGO_HOME=$HOME/.cargo --env RUSTUP_HOME=$HOME/.rustup --env PATH=$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin --volume $HOME/.cargo:$HOME/.cargo --volume $HOME/.rustup:$HOME/.rustup --volume $PWD:$PWD --workdir $PWD swift-window" >> "$GITHUB_ENV"
+      - name: Engine
+        run: |
+          $RUN_IN python3 -B tools/engine/stage.py "$TELEGRAM_ENGINE"
+          rm -rf "$TELEGRAM_ENGINE"/cache/lean-*
+      - name: The app with the picture helper
+        run: |
+          mkdir -p result
+          $RUN_IN python3 -B -c "import sys; sys.path.insert(0, 'packages/TelegramHost'); import build; build.build_helpers = lambda *_: None; build.main()" --engine "$TELEGRAM_ENGINE"
+          $RUN_IN swift build --package-path packages/TelegramHost --build-tests $LINK
+          $RUN_IN bash core-xprojects/loom-media/build.sh
+          $RUN_IN swift build --manifest-cache none --package-path packages/ImageDecodeXPC --product ImageDecodeService --configuration release
+          cp packages/ImageDecodeXPC/.build/release/ImageDecodeService packages/TelegramHost/.build/debug/
+      - name: Pictures and trees of the app now
+        run: |
+          app() {
+            $RUN_IN env HOME="$PWD/$1" XDG_CONFIG_HOME="$PWD/$1" XDG_DATA_HOME="$PWD/$1" packages/TelegramHost/.build/debug/Telegram --root "$PWD/$1/root" --day --open settings.lockdown --size 900x900 --wait 3 "${@:3}" --shot "$PWD/result/$2.png" --tree "$PWD/result/$2.json" 2>&1 | tee "result/$2.txt"
+          }
+          declare -f app > app.sh
+          mkdir -p .now .before
+          failed=0
+          right="--key right --wait 1"
+          app .now card --tap enabled --wait 4 || failed=1
+          app .now on --tap enabled --wait 2 --tap modal.accept --wait 3 || failed=1
+          app .now question --tap enabled --wait 2 $right $right || failed=1
+          app .now off --tap enabled --wait 2 $right $right $right $right --key return --wait 3 || failed=1
+          app .now next-start || failed=1
+          exit $failed
+      - name: The app test
+        if: success() || failure()
+        run: $RUN_IN swift test --package-path packages/TelegramHost --skip-build --filter "$TEST" $LINK 2>&1 | tee result/test.txt
+      - name: The commands and the question
+        if: success() || failure()
+        run: $RUN_IN swift test --package-path packages/LockdownMode $LINK
+      - name: The app test must fail without the connection
+        if: success() || failure()
+        run: |
+          base="$(git log -1 --format=%H -- packages/LockdownMode/Tests/LockdownDialogsTests/LockdownSettingsTests.swift)^"
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          git checkout "$base" -- packages/TelegramHost/Sources
+          $RUN_IN swift build --package-path packages/TelegramHost --build-tests $LINK
+          if $RUN_IN swift test --package-path packages/TelegramHost --skip-build --filter "$TEST" $LINK > result/before.txt 2>&1; then tail -50 result/before.txt; exit 1; fi
+          grep -E "error:|Executed" result/before.txt | cut -c1-300
+          test "$(grep -oE "error: \w+\.test\w+" result/before.txt | sort -u)" = "error: $TEST"
+      - name: Picture of the app before
+        if: success() || failure()
+        run: |
+          git checkout "$BASE" -- packages/InputDataUI/Sources
+          $RUN_IN swift build --package-path packages/TelegramHost $LINK
+          . ./app.sh
+          app .before before --tap enabled --wait 4
+      - name: A card opens without an account
+        if: success() || failure()
+        run: |
+          git checkout HEAD -- packages/InputDataUI/Sources
+          $RUN_IN swift test --package-path packages/InputDataUI --filter LoomScreenRegistryTests $LINK
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: result
+          path: result
+      - name: Disk
+        if: always()
+        run: df -h /
