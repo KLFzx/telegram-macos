@@ -169,7 +169,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Only from the official loom or with keep_state, so that the folders of one contribution never reach another one.
+      # Only with keep_state, so that the folders of one contribution never reach another one.
       - name: Times of the sources
         id: times
         if: always() && env.T_KEEP_STATE == 'true' && steps.build.outcome != 'skipped' && steps.state.outputs.cache-hit != 'true'

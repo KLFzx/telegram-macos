@@ -68,7 +68,7 @@ def make():
     app, loom, gpui = source("repo", "ref"), source("loom_repo", "loom_ref"), source("gpui_repo", "gpui_ref")
     if given.get("keep_state", "").lower() not in ("", "true", "false") or (given.get("keep_state", "").lower() == "true" and (loom or gpui)):
         sys.exit("keep_state is true or false, and only for an app with its own Loom and gpui")
-    is_base = given.get("keep_state", "").lower() == "true" or not (app or loom or gpui) or (app == (OFFICIAL["repo"], "loom") and not loom and not gpui)
+    keeps = given.get("keep_state", "").lower() == "true"
     app = app or (OFFICIAL["repo"], "refs/heads/loom")
     plan = {"repo": app[0], "sha": resolve(*app), "loom_repo": "", "loom_sha": "", "gpui_repo": "", "gpui_sha": ""}
     if loom:
@@ -78,7 +78,7 @@ def make():
     plan["ios_sha"] = resolve(IOS, one("ios_ref", r"[\w./-]+") or IOS_BRANCH)
     recipe = hashlib.sha256(b"".join((HERE / name).read_bytes() for name in RECIPE)).hexdigest()
     plan["app_key"] = hashlib.sha256(json.dumps([plan["sha"], plan["loom_sha"], plan["gpui_sha"], plan["ios_sha"], recipe]).encode()).hexdigest()[:20]
-    plan["keep_state"] = "true" if is_base else "false"
+    plan["keep_state"] = "true" if keeps else "false"
     plan["cold"] = "true" if given.get("cold", "").lower() == "true" else "false"
     plan["open"] = words("open", r"[\w.-]+(@\d+)?")
     plan["steps"] = given.get("steps", "")
