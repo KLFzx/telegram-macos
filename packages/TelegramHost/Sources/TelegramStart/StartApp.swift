@@ -254,6 +254,17 @@ final class StartApp {
         if main == nil { window.rootController = navigation }
         openArrivals()
         searchRequests.openWaiting()
+        // Only for a check in CI, never part of a contribution: a made-up article is opened in the browser window.
+        if let context, ProcessInfo.processInfo.environment["TG_CHECK_INSTANT_VIEW"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                let url = "https://example.org/lake"
+                let blocks: [InstantPageBlock] = [.title(.plain("The lake station")), .paragraph(.plain("The station measures the level of the lake each morning. The numbers go to the board next to the door, and the boats leave when the wind is low.")), .paragraph(.plain("In winter the path is closed, and the station sends its numbers by radio."))]
+                let article = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: url, views: nil)
+                let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "The lake station", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,
+                    duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: article)
+                AppActions.perform(.featureOpenInstantView, context, (url, TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(content)), nil))
+            }
+        }
         guard context != nil, let screen else { return }
         if open(screen, state: peer.map { ["peerId": .int($0)] } ?? [:]) {
             #if DEBUG || SAMPLE_ACCOUNT
