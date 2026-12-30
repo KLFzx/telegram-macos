@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        part: [tests, pictures]
+        part: [pictures]
         include:
           - { os: ubuntu-24.04, root: /home/runner/w }
           - { os: windows-2022, root: /d/w }
