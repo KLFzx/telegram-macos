@@ -1,0 +1,94 @@
+name: Instant View font
+
+# Checks the branch instant-view-font. Hosted runners, no secrets, a read-only token. Never part of a contribution.
+on:
+  push:
+    branches: [ci-instant-view-font]
+permissions: { contents: read, actions: read }
+defaults: { run: { shell: bash } }
+env:
+  BASE: 2555a5940b9685c2fa9178b1cc5cb5d6e4b87c63
+  CHANGE: 82d59399de645cc9413497cf03bb4db189b4008e
+  APPS_OF_RUN: ''
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  GIT_CONFIG_COUNT: 4
+  GIT_CONFIG_KEY_0: core.longpaths
+  GIT_CONFIG_VALUE_0: "true"
+  GIT_CONFIG_KEY_1: core.symlinks
+  GIT_CONFIG_VALUE_1: "true"
+  GIT_CONFIG_KEY_2: core.autocrlf
+  GIT_CONFIG_VALUE_2: "false"
+  GIT_CONFIG_KEY_3: url.https://github.com/.insteadOf
+  GIT_CONFIG_VALUE_3: "git@github.com:"
+jobs:
+  pages:
+    name: pages ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, root: /home/runner/w }
+          - { os: windows-2022, root: /d/w }
+    env: { ROOT: "${{ matrix.root }}" }
+    steps:
+      - &own
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: ci }
+      - run: ci/swift.sh pictures
+      - name: Sources
+        run: |
+          mkdir -p "$ROOT" && cd "$ROOT" && git init -q .
+          git fetch -q --depth 2 "https://github.com/$GITHUB_REPOSITORY" "$CHANGE" && git checkout -q FETCH_HEAD
+          [ "$(git rev-parse HEAD~1)" = "$BASE" ]
+          git log -2 --format='%H %s'; git diff --stat HEAD~1 HEAD
+          git submodule update -q --init --depth 1 -- packages/Loom; git -C packages/Loom log -1 --format='Loom %H'
+      - name: LoomDesktop that run 52664403928 built from the same Loom
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          to="$ROOT/packages/Loom/Devkit/desktop/dist/LoomDesktop"; mkdir -p "$to"
+          [ "$RUNNER_OS" = Windows ] && to="$(cygpath -m "$to")"
+          gh run download 52664403928 -R "$GITHUB_REPOSITORY" -n "desktop-${{ matrix.os }}" -D "$to"
+          chmod +x "$to"/LoomDesktop*
+      - run: ci/pages.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'pages-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
+  app:
+    name: app ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: before, sha: 2f8698f1a8e33785988ac798bc27666c622c1d59 }
+          - { version: after, sha: 87c58609be16e08973bbaa857ff4051931590ae7 }
+    env: { ROOT: /home/runner/w, T_REPO: KLFzx/telegram-macos, T_SHA: "${{ matrix.sha }}", T_LOOM_SHA: '', T_GPUI_SHA: '', T_IOS_SHA: 5f7947b46c000cf58a7e8960cf1ceb45c7fda9f6 }
+    steps:
+      - *own
+      - if: env.APPS_OF_RUN == ''
+        run: ci/tools.sh
+      - if: env.APPS_OF_RUN == ''
+        run: ci/sources.sh "$ROOT"
+      - if: env.APPS_OF_RUN == ''
+        run: ci/build.sh "$ROOT" && tar cf app.tar -C "$ROOT" app
+      - if: env.APPS_OF_RUN == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'app-${{ matrix.version }}', path: app.tar, retention-days: 3, compression-level: 1 }
+      - if: env.APPS_OF_RUN != ''
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download "$APPS_OF_RUN" -R "$GITHUB_REPOSITORY" -n "app-${{ matrix.version }}" && mkdir -p "$ROOT" && tar xf app.tar -C "$ROOT"
+      - name: Pictures of the font menu
+        run: |
+          ci/tools.sh run
+          sudo apt-get install -y -q --no-install-recommends xvfb openbox xdotool wmctrl x11-utils imagemagick dbus dbus-x11 > /dev/null
+          python3 ci/screen.py "$ROOT/app" shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'shots-${{ matrix.version }}', path: shots, if-no-files-found: ignore, retention-days: 30 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && env.APPS_OF_RUN == ''
+        with: { name: 'logs-${{ matrix.version }}', path: '/home/runner/w/*.log', if-no-files-found: ignore, retention-days: 14 }
