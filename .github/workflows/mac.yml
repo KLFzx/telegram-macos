@@ -43,8 +43,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
-      first: ${{ steps.missing.outputs.first }}
-      webrtc: ${{ steps.missing.outputs.webrtc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: ci }
@@ -52,34 +50,6 @@ jobs:
         env:
           INPUTS: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '' }}
         run: python3 ci/plan.py >> "$GITHUB_OUTPUT"
-      - id: codecs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/codecs, key: '${{ steps.plan.outputs.codecs }}', lookup-only: true }
-      - id: webrtc
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/webrtc, key: '${{ steps.plan.outputs.webrtc }}', lookup-only: true }
-      - id: engines
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/engines, key: '${{ steps.plan.outputs.engines }}', lookup-only: true }
-      - id: nova
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/nova, key: '${{ steps.plan.outputs.nova }}', lookup-only: true }
-      - id: missing
-        env:
-          NEEDED: ${{ fromJSON(steps.plan.outputs.plan).natives }}
-          CODECS: ${{ steps.codecs.outputs.cache-hit }}
-          WEBRTC: ${{ steps.webrtc.outputs.cache-hit }}
-          ENGINES: ${{ steps.engines.outputs.cache-hit }}
-          NOVA: ${{ steps.nova.outputs.cache-hit }}
-        run: |
-          first=()
-          if [ "$NEEDED" = true ]; then
-            [ "$CODECS" = true ] || first+=('"codecs"')
-            [ "$ENGINES" = true ] || first+=('"engines"')
-            [ "$NOVA" = true ] || first+=('"nova"')
-          fi
-          webrtc=no; if [ "$NEEDED" = true ] && [ "$WEBRTC" != true ]; then webrtc=yes; fi
-          (IFS=,; echo "first=[${first[*]-}]"; echo "webrtc=$webrtc") | tee -a "$GITHUB_OUTPUT"
 
   # Packages that name nothing outside packages/: they need no native library.
   light:
@@ -108,109 +78,81 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: tests-light, path: logs, if-no-files-found: ignore, retention-days: 14 }
 
-  native:
+  # Everything that needs the native libraries. It is one job, because free macOS runners are scarce: a job that waits 15 minutes for one is dropped.
+  # Each library is cached as soon as it is built, so a run that stops later has not built it for nothing.
+  mac:
+    name: app and tests with native libraries
     needs: plan
-    if: needs.plan.outputs.first != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        group: ${{ fromJSON(needs.plan.outputs.first) }}
-    name: native ${{ matrix.group }}
-    runs-on: xcode-27
-    timeout-minutes: 350
-    env: *planned
-    steps:
-      - *checkout
-      - &tools
-        name: Tools
-        run: |
-          df -h /
-          brew install --quiet meson nasm yasm autoconf automake libtool pkgconf
-      - name: Sources
-        run: ci/sources.sh "$ROOT" ${{ matrix.group }}
-      - name: Build
-        run: ci/native.sh "$ROOT" ${{ matrix.group }} "$PWD/native/${{ matrix.group }}"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/${{ matrix.group }}
-          key: ${{ fromJSON(needs.plan.outputs.plan).keys[matrix.group] }}
-      - &nativelogs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'native-${{ matrix.group }}', path: '${{ env.ROOT }}.*', if-no-files-found: ignore, retention-days: 14 }
-
-  webrtc:
-    needs: [plan, native]
-    if: ${{ !cancelled() && needs.plan.outputs.webrtc == 'yes' && (needs.native.result == 'success' || needs.native.result == 'skipped') }}
-    name: native webrtc
-    runs-on: xcode-27
-    timeout-minutes: 350
-    env: *planned
-    steps:
-      - *checkout
-      - *tools
-      - name: Sources
-        run: ci/sources.sh "$ROOT" webrtc
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}', fail-on-cache-miss: true }
-      - name: Build
-        run: ci/native.sh "$ROOT" webrtc "$PWD/native/webrtc"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}' }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: native-webrtc, path: '${{ env.ROOT }}.*', if-no-files-found: ignore, retention-days: 14 }
-
-  full:
-    name: tests with native libraries
-    needs: [plan, native, webrtc]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).full != '' }}
-    runs-on: xcode-27
-    timeout-minutes: 350
-    env: *planned
-    steps:
-      - *checkout
-      - &allsources
-        name: Sources
-        run: ci/sources.sh "$ROOT" full
-      - &codecs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}', fail-on-cache-miss: true }
-      - &webrtc
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}', fail-on-cache-miss: true }
-      - &engines
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/engines, key: '${{ fromJSON(needs.plan.outputs.plan).keys.engines }}', fail-on-cache-miss: true }
-      - &nova
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: native/nova, key: '${{ fromJSON(needs.plan.outputs.plan).keys.nova }}', fail-on-cache-miss: true }
-      - &use
-        name: Native libraries and generated sources
-        run: ci/native.sh "$ROOT" use "$PWD/native"
-      - name: Tests
-        run: python3 -u ci/tests.py "$ROOT" logs full $T_FULL
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: tests-full, path: "logs\n${{ env.ROOT }}.*.log", if-no-files-found: ignore, retention-days: 14 }
-
-  app:
-    needs: [plan, native, webrtc]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).app }}
+    if: fromJSON(needs.plan.outputs.plan).natives
     runs-on: xcode-27
     timeout-minutes: 355
     env: *planned
     steps:
       - *checkout
-      - *allsources
-      - *codecs
-      - *webrtc
-      - *engines
-      - *nova
-      - *use
+      - name: Machine
+        run: sw_vers; xcodebuild -version; df -h /
+      - name: Sources
+        run: ci/sources.sh "$ROOT" full
+
+      - id: codecs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}' }
+
+      - id: webrtc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}' }
+
+      - id: engines
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/engines, key: '${{ fromJSON(needs.plan.outputs.plan).keys.engines }}' }
+
+      - id: nova
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/nova, key: '${{ fromJSON(needs.plan.outputs.plan).keys.nova }}' }
+
+      - name: Tools for the missing libraries
+        if: steps.codecs.outputs.cache-hit != 'true' || steps.webrtc.outputs.cache-hit != 'true' || steps.engines.outputs.cache-hit != 'true' || steps.nova.outputs.cache-hit != 'true'
+        run: brew install --quiet meson nasm yasm autoconf automake libtool pkgconf
+
+      - name: Build codecs
+        if: steps.codecs.outputs.cache-hit != 'true'
+        run: ci/native.sh "$ROOT" codecs "$PWD/native/codecs"
+      - if: steps.codecs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}' }
+
+      - name: Build webrtc
+        if: steps.webrtc.outputs.cache-hit != 'true'
+        run: ci/native.sh "$ROOT" webrtc "$PWD/native/webrtc"
+      - if: steps.webrtc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}' }
+
+      - name: Build engines
+        if: steps.engines.outputs.cache-hit != 'true'
+        run: ci/native.sh "$ROOT" engines "$PWD/native/engines"
+      - if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/engines, key: '${{ fromJSON(needs.plan.outputs.plan).keys.engines }}' }
+
+      - name: Build nova
+        if: steps.nova.outputs.cache-hit != 'true'
+        run: ci/native.sh "$ROOT" nova "$PWD/native/nova"
+      - if: steps.nova.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/nova, key: '${{ fromJSON(needs.plan.outputs.plan).keys.nova }}' }
+
+      - name: Native libraries and generated sources
+        id: use
+        run: |
+          rm -rf "$ROOT"/core-xprojects/*/build ~/Library/Caches/TelegramCI
+          ci/native.sh "$ROOT" use "$PWD/native"
+          df -h / | tail -1
       - name: Build the app
+        if: fromJSON(needs.plan.outputs.plan).app
         run: ci/app.sh "$ROOT" "$ROOT.dd"
       - name: Open the app and take pictures
+        if: fromJSON(needs.plan.outputs.plan).app
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
@@ -220,7 +162,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: shots, path: shots, if-no-files-found: ignore, retention-days: 30 }
+      - name: Tests
+        if: ${{ !cancelled() && steps.use.outcome == 'success' && fromJSON(needs.plan.outputs.plan).full != '' }}
+        run: python3 -u ci/tests.py "$ROOT" logs full $T_FULL
       - name: Logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: app-logs, path: '${{ env.ROOT }}.*.log', if-no-files-found: ignore, retention-days: 14 }
+        with:
+          name: logs
+          path: |
+            logs
+            ${{ env.ROOT }}.*.log
+          if-no-files-found: ignore
+          retention-days: 14

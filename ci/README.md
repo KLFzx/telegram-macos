@@ -25,4 +25,5 @@ A test that fails twice, a test run without tests, an app that ends or doesn't a
 
 - `plan.py` resolves the commits and sorts the packages. One that names only folders in `packages/` needs no native library and starts at once.
 - `native.sh` builds the libraries of `core-xprojects` in four groups with the maintainers' `scripts/configure_frameworks.sh`. Each group has its own cache, whose key covers its sources. libvpx, FFmpeg, OpenSSL, Opus, OpenH264, WebP and WebRTC are built for arm64 only.
+- GitHub drops a job that finds no free macOS runner within 15 minutes ("The job was not acquired by Runner of type hosted"). That says nothing about the contribution: start it again with `gh run rerun <run> --failed`.
 - The pinned commit of `submodules/telegram-ios` is not public, so the head of `loom-macos-pin` is used, as INSTALL.md says. `scripts/xcode27.sh apply` makes the local changes of XCODE27.md.
