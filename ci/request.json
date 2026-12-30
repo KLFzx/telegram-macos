@@ -1,13 +1,14 @@
 {
   "repo": "TelegramMessenger/telegram-macos",
-  "ref": "6611b031e525926dbd076fc0545159464e9725dd",
+  "ref": "935723d2e210d46a02668cedf945f0da4fd0fd0f",
   "loom_repo": "",
   "loom_ref": "",
   "gpui_repo": "",
   "gpui_ref": "",
-  "open": "",
+  "open": "hiddenchats.about developer.workspace",
   "steps": "",
-  "systems": "linux",
-  "tests": "",
-  "keep_state": ""
+  "systems": "both",
+  "tests": "BoundedInflate",
+  "keep_state": "true",
+  "cold": "true"
 }

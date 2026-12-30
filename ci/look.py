@@ -17,8 +17,9 @@ from PIL import Image
 
 WINDOWS = os.name == "nt"
 SIZE = (1000, 800)
-# The window draws one frame per wait, and an animation starts with the frame that sees the change.
-SETTLE = ["--wait", "1", "--wait", "1", "--wait", "1"]
+# The window draws one frame per wait, and an animation starts with the frame that sees the change. With three waits the parts
+# that fade in one after another are still missing in the picture.
+SETTLE = ["--wait", "1"] * 10
 SAMPLE_CHAT = "Alice"
 
 

@@ -77,6 +77,7 @@ def make():
     recipe = hashlib.sha256(b"".join((HERE / name).read_bytes() for name in RECIPE)).hexdigest()
     plan["app_key"] = hashlib.sha256(json.dumps([plan["sha"], plan["loom_sha"], plan["gpui_sha"], plan["ios_sha"], recipe]).encode()).hexdigest()[:20]
     plan["keep_state"] = "true" if is_base else "false"
+    plan["cold"] = "true" if given.get("cold", "").lower() == "true" else "false"
     plan["open"] = words("open", r"[\w.-]+")
     plan["steps"] = given.get("steps", "")
     plan["tests"] = words("tests", r"\w+(:[\w./]+)?")
@@ -91,7 +92,7 @@ def make():
 
 def environment():
     plan = json.loads(os.environ["PLAN"])
-    for key in ("repo", "sha", "loom_repo", "loom_sha", "gpui_repo", "gpui_sha", "ios_sha", "app_key", "keep_state"):
+    for key in ("repo", "sha", "loom_repo", "loom_sha", "gpui_repo", "gpui_sha", "ios_sha", "app_key", "keep_state", "cold"):
         print(f"T_{key.upper()}={plan[key]}")
     print(f"T_TESTS={' '.join(plan['tests'])}")
 

@@ -19,6 +19,7 @@ on:
       systems: { description: 'Systems', type: choice, options: [both, linux, windows], default: both }
       tests: { description: 'Packages for swift test, with spaces: ChatUI or ChatUI:SomeTests', type: string }
       keep_state: { description: 'Later runs start from the build folders of this one (only for official commits)', type: boolean, default: false }
+      cold: { description: 'Build everything again', type: boolean, default: false }
 
 permissions:
   contents: read
@@ -80,6 +81,7 @@ jobs:
       # The same commits were built before.
       - name: Finished app
         id: app
+        if: env.T_COLD != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ matrix.root }}/app
@@ -95,7 +97,7 @@ jobs:
       # The build folders of the last loom that was built here. Only what changed since then is compiled.
       - name: Build folders of loom
         id: state
-        if: steps.sources.outcome == 'success'
+        if: steps.sources.outcome == 'success' && env.T_COLD != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &state |
