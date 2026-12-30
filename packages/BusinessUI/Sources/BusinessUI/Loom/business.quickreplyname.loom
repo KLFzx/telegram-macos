@@ -9,8 +9,8 @@ meta analytics = "settings.business.quick_replies.name"
 
 import ui
 
-state name = ""
-state initial = ""
+state name = "hello"
+state initial = "hello"
 state heading = "Business.QuickReply.Add"
 state names = []
 state error = ""
