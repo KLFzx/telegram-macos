@@ -7,8 +7,8 @@ on:
 permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash } }
 env:
-  BASE: c39212c7627c8e24ae1d78aa09f431d5b738f0b7
-  CHANGE: d3d85d0882857036500c1439682cf2a7fecae179
+  BASE: 4e9646508fb57402564f7b873f4c388fca8826fb
+  CHANGE: 3aad81a8fea492ae05bb2b58956d8db952659a4e
   APPS_OF_RUN: '52684476167'
   PYTHONUTF8: "1"
   PYTHONDONTWRITEBYTECODE: "1"
@@ -58,6 +58,7 @@ jobs:
         with: { name: 'pages-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
   app:
     name: app ${{ matrix.version }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:

@@ -3,7 +3,7 @@
 set -uo pipefail
 out="$PWD/out"; mkdir -p "$out" "$ROOT"; cd "$ROOT"
 again() { for try in 1 2 3 4; do "$@" && return; sleep $((try * 10)); done; return 1; }
-pages=packages/InstantPageUI/Sources/InstantPageUI/Loom; page=instantPage.instantView; title="the font menu names the font of the system"
+pages=packages/InstantPageUI/Sources/InstantPageUI/Loom; page=instantPage.instantView; title="the font menu names the fonts as Appearance does"
 app=packages/Loom/Devkit/desktop/dist/LoomDesktop/LoomDesktop
 python=python3; [ "$RUNNER_OS" = Windows ] && python=python
 result=0
