@@ -30,14 +30,13 @@ env:
 
 jobs:
   check:
-    name: ${{ matrix.part }} on ${{ matrix.os }}
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        part: [pictures]
         include:
           - { os: ubuntu-24.04, root: /home/runner/w }
           - { os: windows-2022, root: /d/w }
@@ -46,13 +45,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: ci }
-      - run: ci/swift.sh ${{ matrix.part }}
+      - run: ci/swift.sh pictures
       - run: ci/sources.sh
-      - run: ci/${{ matrix.part }}.sh
+      - run: ci/build.sh
+      - name: Keep LoomDesktop
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'desktop-${{ matrix.os }}', path: desktop, retention-days: 5 }
+      - run: ci/tests.sh
+      - name: Pictures
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            here="$(cygpath -m "$PWD")"; cd "$ROOT"; python "$here/ci/pictures.py" "$here/out"
+          else
+            here="$PWD"; cd "$ROOT"; python3 "$here/ci/pictures.py" "$here/out"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with:
-          name: ${{ matrix.part }}-${{ matrix.os }}
-          path: out
-          if-no-files-found: ignore
-          retention-days: 30
+        with: { name: 'results-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
