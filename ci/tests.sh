@@ -13,7 +13,7 @@ run() { # <page> <name of the result>
     "$app" --test "$pages/$1.test.loom" "${common[@]}" > "$out/$1.$2.txt" 2>&1; status=$?; echo "== $1, $2: exit $status"; grep -v "present surface" "$out/$1.$2.txt"; }
 content() { # <name>
     for scenario in "" edit taken; do
-        "$app" "$pages/$page.loom" --mock "$pages/$page.mock.json" "${common[@]}" --theme tools/loom/theme/themes.json ${scenario:+--scenario "$scenario"} --size 340x300 --wait 1 --tree "$files/$1-$scenario.json" > "$out/$1-$scenario.log" 2>&1 || { echo "$1 $scenario: exit $?"; tail -5 "$out/$1-$scenario.log"; }
+        "$app" "$pages/$page.loom" --mock "$pages/$page.mock.json" "${common[@]}" --theme tools/loom/theme/themes.json ${scenario:+--scenario "$scenario"} --size 340x300 --wait 1 --tree "$files/$1-$scenario.json" --shot "$files/$1-$scenario.png" > "$out/$1-$scenario.log" 2>&1 || { echo "$1 $scenario: exit $?"; tail -5 "$out/$1-$scenario.log"; }
     done; }
 for file in $pages/*.test.loom; do run "$(basename "$file" .test.loom)" after; done
 content after
