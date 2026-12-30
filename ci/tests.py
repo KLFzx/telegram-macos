@@ -24,7 +24,8 @@ if tier == "full":
 
 
 def swift(log, action, package, *arguments, limit):
-    command = ["swift", action, "--package-path", f"packages/{package}", "--scratch-path", str(scratch), *arguments, *link]
+    # The build system that Swift 6.4 takes by default refuses a static library, such as TelegramRust, in two products.
+    command = ["swift", action, "--build-system", "native", "--package-path", f"packages/{package}", "--scratch-path", str(scratch), *arguments, *link]
     with open(log, "a", encoding="utf-8") as output:
         output.write("$ " + " ".join(command) + "\n")
         output.flush()
@@ -35,7 +36,7 @@ def swift(log, action, package, *arguments, limit):
             return 124
 
 
-def results(report):
+def results(report, log):
     """Names of failed and passed tests from the reports of XCTest and Swift Testing."""
     failed, passed = set(), set()
     for file in (report, report.with_name(report.stem + "-swift-testing.xml")):
@@ -46,13 +47,15 @@ def results(report):
                     failed.add(name)
                 elif case.find("skipped") is None:
                     passed.add(name)
-    return failed, passed - failed
+    # XCTest reports a skipped test as passed, only its messages tell.
+    skipped = {f"{suite}/{test}" for suite, test in re.findall(r"Test Case '-\[(\S+) (\S+)\]' skipped", log.read_text(encoding="utf-8", errors="replace"))}
+    return failed, passed - failed - skipped
 
 
 def run(log, package, chosen, count):
     report = logs / f"{package}-{count}.xml"
-    code = swift(log, "test", package, "--skip-build", "--xunit-output", str(report), *(["--filter", chosen] if chosen else []), limit=2400)
-    return code, *results(report)
+    code = swift(log, "test", package, "--skip-build", "--parallel", "--num-workers", "3", "--verbose", "--xunit-output", str(report), *(["--filter", chosen] if chosen else []), limit=2400)
+    return code, *results(report, log)
 
 
 def check(one):
@@ -80,7 +83,10 @@ def check(one):
 
 
 bad = False
-if subprocess.run(["bash", "rust/app/build.sh"], cwd=root).returncode:
+with open(logs / "rust.log", "w") as output:
+    bridge = subprocess.run(["bash", "rust/app/build.sh"], cwd=root, stdout=output, stderr=subprocess.STDOUT).returncode
+if bridge:
+    print((logs / "rust.log").read_text(errors="replace")[-4000:])
     sys.exit("the Rust library that every package links did not build")
 for one in wanted:
     problem, passed, built, ran, log = check(one)
@@ -92,6 +98,6 @@ for one in wanted:
     if problem:
         bad = True
         text = log.read_text(encoding="utf-8", errors="replace").splitlines()
-        errors = list(dict.fromkeys(row for row in text if re.search(r"error:|Undefined symbol|referenced from|Fatal error|✘|crashed|hung for", row)))
+        errors = list(dict.fromkeys(row for row in text if re.search(r"error: |Undefined symbol|referenced from|Fatal error|✘|crashed|hung for", row)))
         print("\n".join("    " + row[:400] for row in (errors[:40] or text[-40:])), flush=True)
 sys.exit(bad)
