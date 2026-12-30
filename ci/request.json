@@ -1,13 +1,13 @@
 {
   "repo": "TelegramMessenger/telegram-macos",
-  "ref": "c6007ef7b655ed52db512b3d1a221c1886c935f2",
+  "ref": "6611b031e525926dbd076fc0545159464e9725dd",
   "loom_repo": "",
   "loom_ref": "",
   "gpui_repo": "",
   "gpui_ref": "",
   "open": "",
   "steps": "",
-  "systems": "both",
-  "tests": "BoundedInflate",
-  "keep_state": "true"
+  "systems": "linux",
+  "tests": "",
+  "keep_state": ""
 }

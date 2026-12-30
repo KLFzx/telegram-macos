@@ -122,6 +122,7 @@ jobs:
           "$python" ci/times.py restore "$ROOT"
           ci/gpui.sh "$ROOT"
           ci/build.sh "$ROOT"
+          ci/trim.sh "$ROOT" sizes
       - name: Keep the finished app
         if: steps.build.outcome == 'success' && steps.app.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -170,6 +171,7 @@ jobs:
         run: |
           python=python3; [ "$RUNNER_OS" = Windows ] && python=python
           "$python" ci/times.py save "$ROOT"
+          ci/trim.sh "$ROOT"
           if [ "${{ steps.build.outcome }}" = success ]; then part=done; else part="part-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi
           echo "part=$part" >> "$GITHUB_OUTPUT"
       - name: Keep the build folders
