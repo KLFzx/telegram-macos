@@ -19,13 +19,16 @@ gh workflow run full-app.yml -R KLFzx/telegram-macos --ref ci-base -f ref=my-bra
 | `steps` | options before the picture, such as `--click 60,220 --night` |
 | `systems` | `both`, `linux` or `windows` |
 | `tests` | packages for `swift test`, or `Package:Filter` |
+| `keep_state` | later runs start from the build folders of this one; only for official commits |
 
 Without `gh workflow run`, write the same names into `ci/request.json` and push `ci-base`.
 
 A picture that is missing, too small or blank, a window without text, an exit status other than 0, a hang and a test run without tests fail the job.
 
+The official `loom` doesn't build at every commit: its code and the Loom that it names can be out of step for some hours. Then a run of `loom` fails too, and so does each contribution that is based on that commit. Base the check on the last commit that built.
+
 ## Caches
 
 - The finished app of the same commits is taken as it is, so another look at it takes a few minutes.
-- The build folders of the official `loom` are kept by a run with an empty `ref`. Runs of contributions start from them and never save theirs. Start such a run when contributions are based on a much newer `loom`.
+- The build folders of the official `loom` are kept by a run with an empty `ref`, or by one of an official commit with `keep_state`. Runs of contributions start from them and never save theirs. Start such a run when contributions are based on a much newer `loom`.
 - GitHub gives a cache only to runs of the same branch, so other `ci-` branches start cold. All caches together may have 10 GB, the ones that were not used for the longest time go first.

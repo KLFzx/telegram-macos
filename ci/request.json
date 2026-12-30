@@ -1,6 +1,6 @@
 {
-  "repo": "",
-  "ref": "",
+  "repo": "TelegramMessenger/telegram-macos",
+  "ref": "bf5ce7229669d78368373c20d2e565f4020866e7",
   "loom_repo": "",
   "loom_ref": "",
   "gpui_repo": "",
@@ -8,5 +8,6 @@
   "open": "",
   "steps": "",
   "systems": "both",
-  "tests": "BoundedInflate"
+  "tests": "BoundedInflate",
+  "keep_state": "true"
 }
