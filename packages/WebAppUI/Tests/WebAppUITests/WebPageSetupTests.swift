@@ -37,22 +37,16 @@ class WebPageSetupTests: WebPageTestCase {
     }
 }
 
-final class Control1ProfileIgnored: WebPageSetupTests {
-    override func setUp() { super.setUp(); webStoreTrial = 1 }
+final class ControlTests: WebPageSetupTests {
     override func tearDown() { webStoreTrial = 0; super.tearDown() }
-}
-
-final class Control2MiniAppIgnoresAccount: WebPageSetupTests {
-    override func setUp() { super.setUp(); webStoreTrial = 2 }
-    override func tearDown() { webStoreTrial = 0; super.tearDown() }
-}
-
-final class Control3SameProfileForAll: WebPageSetupTests {
-    override func setUp() { super.setUp(); webStoreTrial = 3 }
-    override func tearDown() { webStoreTrial = 0; super.tearDown() }
-}
-
-final class Control4AccountRuleBroken: WebPageSetupTests {
-    override func setUp() { super.setUp(); webStoreTrial = 4 }
-    override func tearDown() { webStoreTrial = 0; super.tearDown() }
+    func testControl0Rule() { webStoreTrial = 0; testTheStoreOfAPageFollowsItsAccountAndHiddenChats() }
+    func testControl0Tab() throws { webStoreTrial = 0; try testATabTakesTheStoreOfItsAccountAndItsBot() }
+    func testControl1Rule() { webStoreTrial = 1; testTheStoreOfAPageFollowsItsAccountAndHiddenChats() }
+    func testControl1Tab() throws { webStoreTrial = 1; try testATabTakesTheStoreOfItsAccountAndItsBot() }
+    func testControl2Rule() { webStoreTrial = 2; testTheStoreOfAPageFollowsItsAccountAndHiddenChats() }
+    func testControl2Tab() throws { webStoreTrial = 2; try testATabTakesTheStoreOfItsAccountAndItsBot() }
+    func testControl3Rule() { webStoreTrial = 3; testTheStoreOfAPageFollowsItsAccountAndHiddenChats() }
+    func testControl3Tab() throws { webStoreTrial = 3; try testATabTakesTheStoreOfItsAccountAndItsBot() }
+    func testControl4Rule() { webStoreTrial = 4; testTheStoreOfAPageFollowsItsAccountAndHiddenChats() }
+    func testControl4Tab() throws { webStoreTrial = 4; try testATabTakesTheStoreOfItsAccountAndItsBot() }
 }
