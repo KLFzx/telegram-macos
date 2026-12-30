@@ -16,7 +16,7 @@ extension PlatformWebStore {
     static func account(_ id: Int64) -> PlatformWebStore {
         guard #available(macOS 14.0, *) else { return .shared }
         let isDefault = DeviceSettings.isDefaultAccount(id)
-        return .account(isDefault: isDefault, profile: isDefault ? nil : AccountPreferences(id).webProfile())
+        return .account(isDefault: isDefault, profile: nil)
     }
 
     static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: HiddenChatsVisibility) -> PlatformWebStore {
