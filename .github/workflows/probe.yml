@@ -1,0 +1,19 @@
+name: Mac probe
+on:
+  push:
+    branches: ['ci-macos-probe']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - run: |
+          sw_vers; sysctl hw.ncpu hw.memsize; df -h / /Applications; ls -d /Applications/Xcode*; xcodebuild -version; cargo --version; rustup --version
+          xcodebuild -showComponent MetalToolchain || true; arch -x86_64 /usr/bin/true && echo rosetta ok
+          screencapture -x a.png; ls -l a.png || true; launchctl managername; system_profiler SPDisplaysDataType | head -20
