@@ -164,7 +164,7 @@ jobs:
   full:
     name: tests with native libraries
     needs: [plan, native, webrtc]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).full != '' }}
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).full != '' }}
     runs-on: xcode-27
     timeout-minutes: 350
     env: *planned
@@ -196,7 +196,7 @@ jobs:
 
   app:
     needs: [plan, native, webrtc]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).app }}
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).app }}
     runs-on: xcode-27
     timeout-minutes: 355
     env: *planned
