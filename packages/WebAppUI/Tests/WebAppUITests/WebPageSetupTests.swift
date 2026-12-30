@@ -9,7 +9,7 @@ func webPageTestBot() -> TelegramUser {
     TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(.random(in: 1_000_000_000 ... 2_000_000_000))), accessHash: .personal(1), firstName: "Shop", lastName: nil, username: "shop_bot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 }
 
-final class WebPageSetupTests: WebPageTestCase {
+class WebPageSetupTests: WebPageTestCase {
     func testTheStoreOfAPageFollowsItsAccountAndHiddenChats() {
         let id = UUID()
         for (isDefault, profile, expected) in [(true, id, PlatformWebStore.shared), (true, nil, .shared), (false, id, .profile(id)), (false, nil, .shared)] as [(Bool, UUID?, PlatformWebStore)] {
@@ -35,4 +35,24 @@ final class WebPageSetupTests: WebPageTestCase {
             XCTAssertEqual(PlatformWebStore.tab(app, account: id, visibility: .init(hiddenPeerIds: [], privatePeerIds: [bot.id])), .ephemeral)
         }
     }
+}
+
+final class Control1ProfileIgnored: WebPageSetupTests {
+    override func setUp() { super.setUp(); webStoreTrial = 1 }
+    override func tearDown() { webStoreTrial = 0; super.tearDown() }
+}
+
+final class Control2MiniAppIgnoresAccount: WebPageSetupTests {
+    override func setUp() { super.setUp(); webStoreTrial = 2 }
+    override func tearDown() { webStoreTrial = 0; super.tearDown() }
+}
+
+final class Control3SameProfileForAll: WebPageSetupTests {
+    override func setUp() { super.setUp(); webStoreTrial = 3 }
+    override func tearDown() { webStoreTrial = 0; super.tearDown() }
+}
+
+final class Control4AccountRuleBroken: WebPageSetupTests {
+    override func setUp() { super.setUp(); webStoreTrial = 4 }
+    override func tearDown() { webStoreTrial = 0; super.tearDown() }
 }

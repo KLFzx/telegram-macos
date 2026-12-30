@@ -3,6 +3,8 @@ import PlatformServices
 import SettingsBackend
 import TelegramCore
 
+public var webStoreTrial = 0
+
 public struct AccountPreferences {
     let store: SettingsTable
     let record: Int64
@@ -61,7 +63,7 @@ public struct AccountPreferences {
         return peers.contains { !dismissed.contains($0.toInt64()) }
     }
 
-    public func webProfile() -> UUID? { DeviceSettings.uuid(store, key: "_uuid_\(record)") }
+    public func webProfile() -> UUID? { webStoreTrial == 3 ? UUID(uuidString: "00000000-0000-0000-0000-000000000003") : DeviceSettings.uuid(store, key: "_uuid_\(record)") }
     public func clearWebProfile(lastAccount: Bool, remove: (PlatformWebStore, @escaping (Bool) -> Void) -> Void) {
         let key = "_uuid_\(record)"
         if let stored: String = store.value(key), let profile = UUID(uuidString: stored) {

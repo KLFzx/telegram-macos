@@ -6,7 +6,7 @@ import PlatformServices
 
 extension PlatformWebStore {
     static func account(isDefault: Bool, profile: UUID?) -> PlatformWebStore {
-        isDefault ? .shared : profile.map(PlatformWebStore.profile) ?? .shared
+        isDefault || webStoreTrial == 4 ? .shared : profile.map(PlatformWebStore.profile) ?? .shared
     }
 
     static func miniApp(account: PlatformWebStore, isPrivateSpace: Bool, isHiddenBot: Bool) -> PlatformWebStore {
@@ -16,12 +16,12 @@ extension PlatformWebStore {
     static func account(_ id: Int64) -> PlatformWebStore {
         guard #available(macOS 14.0, *) else { return .shared }
         let isDefault = DeviceSettings.isDefaultAccount(id)
-        return .account(isDefault: isDefault, profile: isDefault ? nil : AccountPreferences(id).webProfile())
+        return .account(isDefault: isDefault, profile: isDefault || webStoreTrial == 1 ? nil : AccountPreferences(id).webProfile())
     }
 
     static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: HiddenChatsVisibility) -> PlatformWebStore {
         guard let bot = data.peer else { return .account(id) }
-        return .miniApp(account: .account(id), isPrivateSpace: visibility.isPrivate, isHiddenBot: visibility.hiddenPeerIds.contains(bot.id))
+        return .miniApp(account: webStoreTrial == 2 ? .shared : .account(id), isPrivateSpace: visibility.isPrivate, isHiddenBot: visibility.hiddenPeerIds.contains(bot.id))
     }
 }
 
