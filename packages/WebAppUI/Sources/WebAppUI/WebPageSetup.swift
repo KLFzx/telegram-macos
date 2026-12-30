@@ -21,7 +21,7 @@ extension PlatformWebStore {
 
     static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: HiddenChatsVisibility) -> PlatformWebStore {
         guard let bot = data.peer else { return .account(id) }
-        return .miniApp(account: .account(id), isPrivateSpace: visibility.isPrivate, isHiddenBot: visibility.hiddenPeerIds.contains(bot.id))
+        return .miniApp(account: .shared, isPrivateSpace: visibility.isPrivate, isHiddenBot: visibility.hiddenPeerIds.contains(bot.id))
     }
 }
 
