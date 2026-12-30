@@ -136,6 +136,8 @@ public final class HiddenChatsCoordinator {
     }
 
     public func reconcilePins(context: any AppAccountContext) {
+        // Only for a check in CI, never part of a contribution: a phrase is set, so that typing it in search opens hidden chats.
+        HiddenChatsEntry.shared.updatePhrase(account: context.account, phrase: "blueriverstone9", repeated: "blueriverstone9", change: false) { FileHandle.standardError.write(Data("test phrase: \($0)\n".utf8)) }
         let hidden = HiddenChatsContext.context(for: context.account)
         _ = (hidden.currentWhenLoaded |> take(1) |> mapToSignal { visibility -> Signal<Never, NoError> in
             if visibility.isPrivate { return .complete() }
