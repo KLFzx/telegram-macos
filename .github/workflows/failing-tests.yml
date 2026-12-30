@@ -35,10 +35,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        loom: [rust]
+        loom: [pin, rust]
         include:
           - { os: ubuntu-24.04, root: /home/runner/w }
           - { os: windows-2022, root: /d/w }
+          - { loom: pin, rev: "" }
           - { loom: rust, rev: 8d988d89f867d4103edd5addb306a723d115e499 }
     env:
       ROOT: ${{ matrix.root }}
@@ -53,3 +54,26 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'results-${{ matrix.os }}-${{ matrix.loom }}', path: out, if-no-files-found: ignore, retention-days: 30 }
+
+  official:
+    name: tools/loom/loom on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        include:
+          - { os: ubuntu-24.04, root: /home/runner/w }
+          - { os: windows-2022, root: /d/w }
+    env:
+      ROOT: ${{ matrix.root }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: ci }
+      - run: ci/swift.sh pictures
+      - run: ci/sources.sh
+      - run: ci/official.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'official-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
