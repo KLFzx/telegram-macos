@@ -1,0 +1,226 @@
+name: Mac
+
+# Checks a public commit on macOS: swift test for chosen packages, and the unchanged Mac app (Telegram-Mac.xcworkspace, Core Animation) opened with the made-up account.
+# It runs untrusted code: standard hosted runners, no secrets, a read-only token, no persisted credentials.
+# This file stays on the ci-macos branches of the fork. See ci/README.md.
+on:
+  push:
+    branches: ['ci-macos*']
+  workflow_dispatch:
+    inputs:
+      ref: { description: 'Branch, tag or full commit to test (empty: loom of TelegramMessenger)', type: string }
+      repo: { description: 'Its repository (empty: this fork)', type: string }
+      tests: { description: 'Packages for swift test, with spaces: Strings or ChatUI:SomeTests', type: string }
+      app: { description: 'Build the Mac app, open it and take pictures', type: boolean, default: true }
+      open: { description: 'More pictures: routes of tgdev open, with spaces, such as settings', type: string }
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  XCODE: "27.1"
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  ROOT: /Users/runner/w/t
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+  GIT_CONFIG_VALUE_0: "git@github.com:"
+  GIT_CONFIG_KEY_1: advice.detachedHead
+  GIT_CONFIG_VALUE_1: "false"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      first: ${{ steps.missing.outputs.first }}
+      webrtc: ${{ steps.missing.outputs.webrtc }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: ci }
+      - id: plan
+        env:
+          INPUTS: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs) || '' }}
+        run: python3 ci/plan.py >> "$GITHUB_OUTPUT"
+      - id: codecs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/codecs, key: '${{ steps.plan.outputs.codecs }}', lookup-only: true }
+      - id: webrtc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/webrtc, key: '${{ steps.plan.outputs.webrtc }}', lookup-only: true }
+      - id: engines
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/engines, key: '${{ steps.plan.outputs.engines }}', lookup-only: true }
+      - id: nova
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/nova, key: '${{ steps.plan.outputs.nova }}', lookup-only: true }
+      - id: missing
+        env:
+          NEEDED: ${{ fromJSON(steps.plan.outputs.plan).natives }}
+          CODECS: ${{ steps.codecs.outputs.cache-hit }}
+          WEBRTC: ${{ steps.webrtc.outputs.cache-hit }}
+          ENGINES: ${{ steps.engines.outputs.cache-hit }}
+          NOVA: ${{ steps.nova.outputs.cache-hit }}
+        run: |
+          first=()
+          if [ "$NEEDED" = true ]; then
+            [ "$CODECS" = true ] || first+=('"codecs"')
+            [ "$ENGINES" = true ] || first+=('"engines"')
+            [ "$NOVA" = true ] || first+=('"nova"')
+          fi
+          webrtc=no; if [ "$NEEDED" = true ] && [ "$WEBRTC" != true ]; then webrtc=yes; fi
+          (IFS=,; echo "first=[${first[*]-}]"; echo "webrtc=$webrtc") | tee -a "$GITHUB_OUTPUT"
+
+  # Packages that name nothing outside packages/: they need no native library.
+  light:
+    name: tests without native libraries
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).light != ''
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env: &planned
+      T_REPO: ${{ fromJSON(needs.plan.outputs.plan).repo }}
+      T_SHA: ${{ fromJSON(needs.plan.outputs.plan).sha }}
+      T_IOS_SHA: ${{ fromJSON(needs.plan.outputs.plan).ios_sha }}
+      T_LIGHT: ${{ fromJSON(needs.plan.outputs.plan).light }}
+      T_FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: ci }
+      - name: Machine
+        run: sw_vers; xcodebuild -version; swift --version; sysctl -n hw.ncpu hw.memsize; df -h /
+      - name: Sources
+        run: ci/sources.sh "$ROOT" light
+      - name: Tests
+        run: python3 -u ci/tests.py "$ROOT" logs light $T_LIGHT
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: tests-light, path: logs, if-no-files-found: ignore, retention-days: 14 }
+
+  native:
+    needs: plan
+    if: needs.plan.outputs.first != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.first) }}
+    name: native ${{ matrix.group }}
+    runs-on: xcode-27
+    timeout-minutes: 350
+    env: *planned
+    steps:
+      - *checkout
+      - &tools
+        name: Tools
+        run: |
+          df -h /
+          brew install --quiet meson nasm yasm autoconf automake libtool pkgconf
+      - name: Sources
+        run: ci/sources.sh "$ROOT" ${{ matrix.group }}
+      - name: Build
+        run: ci/native.sh "$ROOT" ${{ matrix.group }} "$PWD/native/${{ matrix.group }}"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/${{ matrix.group }}
+          key: ${{ fromJSON(needs.plan.outputs.plan).keys[matrix.group] }}
+      - &nativelogs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'native-${{ matrix.group }}', path: '${{ env.ROOT }}.*', if-no-files-found: ignore, retention-days: 14 }
+
+  webrtc:
+    needs: [plan, native]
+    if: ${{ !cancelled() && needs.plan.outputs.webrtc == 'yes' && (needs.native.result == 'success' || needs.native.result == 'skipped') }}
+    name: native webrtc
+    runs-on: xcode-27
+    timeout-minutes: 350
+    env: *planned
+    steps:
+      - *checkout
+      - *tools
+      - name: Sources
+        run: ci/sources.sh "$ROOT" webrtc
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}', fail-on-cache-miss: true }
+      - name: Build
+        run: ci/native.sh "$ROOT" webrtc "$PWD/native/webrtc"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}' }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: native-webrtc, path: '${{ env.ROOT }}.*', if-no-files-found: ignore, retention-days: 14 }
+
+  full:
+    name: tests with native libraries
+    needs: [plan, native, webrtc]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).full != '' }}
+    runs-on: xcode-27
+    timeout-minutes: 350
+    env: *planned
+    steps:
+      - *checkout
+      - &allsources
+        name: Sources
+        run: ci/sources.sh "$ROOT" full
+      - &codecs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}', fail-on-cache-miss: true }
+      - &webrtc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}', fail-on-cache-miss: true }
+      - &engines
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/engines, key: '${{ fromJSON(needs.plan.outputs.plan).keys.engines }}', fail-on-cache-miss: true }
+      - &nova
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: native/nova, key: '${{ fromJSON(needs.plan.outputs.plan).keys.nova }}', fail-on-cache-miss: true }
+      - &use
+        name: Native libraries and generated sources
+        run: ci/native.sh "$ROOT" use "$PWD/native"
+      - name: Tests
+        run: python3 -u ci/tests.py "$ROOT" logs full $T_FULL
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: tests-full, path: "logs\n${{ env.ROOT }}.*.log", if-no-files-found: ignore, retention-days: 14 }
+
+  app:
+    needs: [plan, native, webrtc]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).app }}
+    runs-on: xcode-27
+    timeout-minutes: 355
+    env: *planned
+    steps:
+      - *checkout
+      - *allsources
+      - *codecs
+      - *webrtc
+      - *engines
+      - *nova
+      - *use
+      - name: Build the app
+        run: ci/app.sh "$ROOT" "$ROOT.dd"
+      - name: Open the app and take pictures
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          python3 -m pip install -q --break-system-packages pillow
+          python3 -u ci/look.py "$ROOT" "$ROOT.dd/Build/Products/Debug/Telegram.app" shots
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: shots, path: shots, if-no-files-found: ignore, retention-days: 30 }
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: app-logs, path: '${{ env.ROOT }}.*.log', if-no-files-found: ignore, retention-days: 14 }
