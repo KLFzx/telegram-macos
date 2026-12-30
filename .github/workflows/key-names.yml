@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # LoomDesktop of an earlier run of this branch
 
 defaults:
   run:
@@ -47,19 +48,15 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: ci }
       - run: ci/swift.sh pictures
       - run: ci/sources.sh
-      - run: ci/build.sh
-      - name: Keep LoomDesktop
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'desktop-${{ matrix.os }}', path: desktop, retention-days: 5 }
-      - run: ci/tests.sh
-      - name: Pictures
-        if: always()
+      - name: LoomDesktop that run 52664403928 built from the same Loom
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            here="$(cygpath -m "$PWD")"; cd "$ROOT"; python "$here/ci/pictures.py" "$here/out"
-          else
-            here="$PWD"; cd "$ROOT"; python3 "$here/ci/pictures.py" "$here/out"
-          fi
+          to="$ROOT/packages/Loom/Devkit/desktop/dist/LoomDesktop"; mkdir -p "$to"
+          [ "$RUNNER_OS" = Windows ] && to="$(cygpath -m "$to")"
+          for try in $(seq 60); do gh api "repos/$GITHUB_REPOSITORY/actions/runs/52664403928/artifacts" --jq '.artifacts[].name' | grep -qx "desktop-${{ matrix.os }}" && break; sleep 60; done
+          gh run download 52664403928 -R "$GITHUB_REPOSITORY" -n "desktop-${{ matrix.os }}" -D "$to"
+          chmod +x "$to"/LoomDesktop*
+      - run: ci/tests.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'results-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
