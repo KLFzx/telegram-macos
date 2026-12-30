@@ -20,6 +20,7 @@ SIZE = (1000, 800)
 # The window draws one frame per wait, and an animation starts with the frame that sees the change. With three waits the parts
 # that fade in one after another are still missing in the picture.
 SETTLE = ["--wait", "1"] * 10
+SETTLE_SHORT = ["--wait", "0.25"] * 16
 SAMPLE_CHAT = "Alice"
 
 
@@ -53,11 +54,12 @@ def picture_problem(file, minimum=SIZE):
 
 
 def look(program, out, screen, steps):
+    screen, _, peer = screen.partition("@")
     name = screen or "main"
     home = Path(tempfile.mkdtemp(prefix="look-"))
     (home / "sample").mkdir()
     file = out / name
-    command = [program, "--root", home / "root", "--sample", home / "sample", *(["--open", screen] if screen else []), "--day", "--size", "x".join(map(str, SIZE)),
+    command = [program, "--root", home / "root", "--sample", home / "sample", *(["--open", screen] if screen else []), *(["--peer", peer] if peer else []), "--day", "--size", "x".join(map(str, SIZE)),
                *SETTLE, *steps, *(SETTLE if steps else []), "--shot", f"{file}.png", "--tree", f"{file}.json"]
     environment = dict(os.environ)
     if not WINDOWS:

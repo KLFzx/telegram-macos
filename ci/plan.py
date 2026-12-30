@@ -16,6 +16,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SYSTEMS = {"linux": {"os": "ubuntu-24.04", "root": "/home/runner/w"}, "windows": {"os": "windows-2022", "root": "D:"}}
 OFFICIAL = {"repo": "TelegramMessenger/telegram-macos", "loom_repo": "TelegramMessenger/Loom", "gpui_repo": "TelegramMessenger/gpui"}
+# Jobs that share the pictures of all pages, for each system.
+PARTS = 8
 FORK = os.environ.get("GITHUB_REPOSITORY_OWNER", "KLFzx")
 IOS, IOS_BRANCH = "TelegramMessenger/Telegram-iOS", "refs/heads/loom-macos-pin"
 # Everything that changes what a build makes.
@@ -78,9 +80,13 @@ def make():
     plan["app_key"] = hashlib.sha256(json.dumps([plan["sha"], plan["loom_sha"], plan["gpui_sha"], plan["ios_sha"], recipe]).encode()).hexdigest()[:20]
     plan["keep_state"] = "true" if is_base else "false"
     plan["cold"] = "true" if given.get("cold", "").lower() == "true" else "false"
-    plan["open"] = words("open", r"[\w.-]+")
+    plan["open"] = words("open", r"[\w.-]+(@\d+)?")
     plan["steps"] = given.get("steps", "")
     plan["tests"] = words("tests", r"\w+(:[\w./]+)?")
+    survey = given.get("survey") or "none"
+    if survey not in ("none", "report", "pictures"):
+        sys.exit(f"survey: {survey!r} is not none, report or pictures")
+    plan["survey"] = survey
     systems = given.get("systems") or "both"
     if systems not in ("both", *SYSTEMS):
         sys.exit(f"systems: {systems!r} is not both, linux or windows")
@@ -88,6 +94,7 @@ def make():
     print(json.dumps(plan, indent=1), file=sys.stderr)
     print("plan=" + json.dumps(plan))
     print("systems=" + json.dumps(chosen))
+    print("parts=" + json.dumps([{**system, "part": part + 1, "parts": PARTS} for system in chosen for part in range(PARTS)]))
 
 
 def environment():
