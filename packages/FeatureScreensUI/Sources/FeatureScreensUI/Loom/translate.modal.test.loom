@@ -98,6 +98,11 @@ test "editor tabs, style choices and emojify dispatch their own actions" {
     expect(data.mode == "fix")
 }
 
+test "the Hong Kong source is Traditional Chinese" {
+    set(data: [...data, "ready": true, "mode": "translate", "fromCode": "zh-HK", "toCode": "en", "text": "你好", "entities": [], "fromRevealed": true])
+    expect(element("from_header").text == "From: Chinese (Traditional)")
+}
+
 test "entities become spans in the document and the loading text keeps the previous translation" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -361,6 +366,12 @@ test "a second tap during translation keeps the request in flight" {
     expectCall("translate.request", count: 1)
 }
 
+test "Filipino selects the Tagalog target" {
+    set(data: [...data, "ready": true, "mode": "translate", "toCode": "fil", "text": "Hello"])
+    expect(languageName("fil") == languageName("tl"))
+    expect(toMenuItems()[2].id == "lang:tl" && toMenuItems()[2].checked)
+}
+
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -565,4 +576,17 @@ test "taking the typed instruction back lets the text be applied again" {
     set(data: mergeRecord(data, ["styleId": "formal"]))
     handle("primary")
     expectCall("translate.apply", args: [false], count: 1)
+}
+
+test "the languages in the menu are named and ordered in the language of the app" {
+    scenario("german")
+    set(data: [...data, "toCode": "de"])
+    expect(count(toMenuItems()) == 110 && count(where(toMenuItems(), "id", "lang:de")) == 1)
+    expect(toMenuItems()[2] == ["title": "🇩🇪 Deutsch", "id": "lang:de", "checked": true] && toMenuItems()[3].title == "🇿🇦 Afrikaans")
+    expect(where(toMenuItems(), "id", "lang:ja")[0].title == "🇯🇵 Japanisch")
+    expect(where(toMenuItems(), "id", "lang:zh-CN")[0].title == "🌐 Chinese (Simplified)")
+    expect(toMenuItems()[96].title == "🇨🇿 Tschechisch" && toMenuItems()[97].id == "lang:tr")
+    expect(toMenuItems()[100].title == "🇭🇺 Ungarisch" && toMenuItems()[99].id == "lang:uk")
+    tap("to_header")
+    expectCall("ui.menu", args: ["pickTo", toMenuItems()], count: 1)
 }

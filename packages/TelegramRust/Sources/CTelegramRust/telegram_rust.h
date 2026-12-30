@@ -516,6 +516,8 @@ TELEGRAM_RUST_RAW_FILL(telegram_page_table_cells);
 TELEGRAM_RUST_RAW_FILL(telegram_page_table_column_widths);
 TELEGRAM_RUST_RAW_FILL(telegram_page_table_layout);
 
+TELEGRAM_RUST_RAW_FILL(telegram_language_code_hash);
+TELEGRAM_RUST_FILL(telegram_plural_form);
 TELEGRAM_RUST_FILL(telegram_currency_digits);
 TELEGRAM_RUST_FILL(telegram_currency_price);
 TELEGRAM_RUST_FILL(telegram_currency_short_price);
@@ -537,6 +539,11 @@ TELEGRAM_RUST_RAW_FILL(telegram_music_beats_sample);
 
 TELEGRAM_RUST_RAW_FILL(telegram_passcode_strength);
 TELEGRAM_RUST_FILL(telegram_password_key_argon2id);
+TELEGRAM_RUST_ANSWER(telegram_signature_open);
+TELEGRAM_RUST_FILL(telegram_signature_update);
+TELEGRAM_RUST_FILL(telegram_signature_check);
+TELEGRAM_RUST_FILL(telegram_hmac_sha512);
+TELEGRAM_RUST_FILL(telegram_digests_compute);
 
 TELEGRAM_RUST_ANSWER(telegram_animation_catalog_read);
 

@@ -45,9 +45,6 @@ state toastRevision = nil
 state flashTimeout = nil
 state toastTimeout = nil
 
-// Names the keys as this computer does. The tests call it, because keyLabel() itself is nil inside expect().
-func keyText(text) = keyLabel(text)
-
 func clockWithSeconds(ts) {
     let p = dateParts(floor(ts))
     return padStart(str(p.hour), 2, "0") + ":" + padStart(str(p.minute), 2, "0") + ":" + padStart(str(p.second), 2, "0")
@@ -76,7 +73,9 @@ func accessTitle(access) = access == "app" ? l10n("LoomDeveloper.AccessApp") : (
 func kindOf() = ws.project.kind ?? "addon"
 func isAddon() = kindOf() == "addon"
 func isSkin() = kindOf() == "skin"
-func kindTitle() = isSkin() ? l10n("Appearance.Skin.Title") : kindOf() == "screen" ? l10n("LoomDeveloper.KindScreen") : (kindOf() == "demo" ? l10n("LoomDeveloper.KindDemo") : "")
+func isFile() = kindOf() == "file"
+func hasAssistant() = !isSkin() && !isFile()
+func kindTitle() = isSkin() ? l10n("Appearance.Skin.Title") : kindOf() == "screen" ? l10n("LoomDeveloper.KindScreen") : (kindOf() == "demo" ? l10n("LoomDeveloper.KindDemo") : isFile() ? l10n("StorageUsage.Media.File") : "")
 func schemeTitle() = isAddon() ? accessTitle(ws.project.access) : kindTitle()
 func projectPhase() = isAddon() ? (ws.addonRunner.key == ws.project.key ? ws.addonRunner.phase : "stopped") : ws.project.phase
 func projectNotice() = kindOf() == "screen" ? (ws.project.refusal ?? "") : (ws.project.recordNotice ?? "")
@@ -226,8 +225,8 @@ component IconButton(image, identifier, tip, selected = false, enabled = true) {
         .frame(width: 28, height: 28)
         .opacity(enabled ? 1 : 0.4)
         .disabled(!enabled)
-        .tooltip(keyText(tip))
-        .accessibility(label: keyText(tip))
+        .tooltip(tip)
+        .accessibility(label: tip)
         .id(identifier)
 }
 
@@ -236,8 +235,8 @@ component ToolbarButton(image, identifier, tip, selected = false, enabled = true
         .onTap { emit("tool", identifier) }
         .frame(width: 32, height: 32)
         .disabled(!enabled)
-        .tooltip(keyText(tip))
-        .accessibility(label: keyText(tip))
+        .tooltip(tip)
+        .accessibility(label: tip)
         .id(identifier)
 }
 
@@ -245,8 +244,8 @@ component NavButton(image, identifier, tip, selected) {
     ButtonFrame { SymbolIcon(name: image, ink: selected ? "accent" : "secondary").frame(width: 15, height: 15) }
         .onTap { emit("navigator", identifier) }
         .frame(width: 26, height: 24)
-        .tooltip(keyText(tip))
-        .accessibility(label: keyText(tip))
+        .tooltip(tip)
+        .accessibility(label: tip)
         .id("nav:\(identifier)")
 }
 
@@ -484,13 +483,13 @@ on tool(id) {
     if id == "pairedTools" { withAnimation(0.2) { toolsOpen = !toolsOpen } }
     if id == "navigatorToggle" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if id == "debugToggle" { withAnimation(0.2) { debugOpen = !debugOpen } }
-    if (id == "inspectorToggle" || id == "assistantToggle") && !isSkin() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if (id == "inspectorToggle" || id == "assistantToggle") && hasAssistant() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
     if id == "run" { loomdev.run() }
     if id == "stop" { loomdev.stop() }
     if id == "new" { creating = true; newName = "" }
     if id == "library" { creating = true; newName = "" }
     if id == "open" { loomdev.linkFolder() }
-    if id == "scheme" && isSkin() { emit("tool", "pairedTools") } else if id == "scheme" { ui.menu("scheme", schemeMenu()) }
+    if id == "scheme" && isSkin() { emit("tool", "pairedTools") } else if id == "scheme" && !isFile() { ui.menu("scheme", schemeMenu()) }
     if id == "status" && isSkin() { ui.copy(ws.project.id, l10n("Context.Alert.Copied")) } else if id == "status" { navigatorOpen = true; navigator = "issues" }
     if id == "browseScreens" { browsing = true; navigatorOpen = true; navigator = "screens"; if count(ws.screens ?? []) == 0 { loomdev.fetchScreens() } }
     if id == "create" { creating = false; loomdev.newProject(newKind, newName) }
@@ -520,7 +519,7 @@ on shortcut(name) {
     if name == "stop" && hasProject() { loomdev.stop() }
     if name == "navigator" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if name == "debug" { withAnimation(0.2) { debugOpen = !debugOpen } }
-    if (name == "inspector" || name == "assistant") && !isSkin() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if (name == "inspector" || name == "assistant") && hasAssistant() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
     if name == "escape" && toolsOpen { withAnimation(0.2) { toolsOpen = false } } else if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
     if name == "new" { creating = true; newName = "" }
     if name == "save" { loomdev.save() }
@@ -714,13 +713,13 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
             ToolbarButton(image: "plus", identifier: "new", tip: l10n("LoomDeveloper.TipNew"))
             ToolbarButton(image: "square.on.square", identifier: "library", tip: l10n("LoomDeveloper.TipLibrary"))
         }.frame(height: 32).priority(3).id("addGroup")
-        if !isSkin() { ToolbarGlassCapsule {
+        if hasAssistant() { ToolbarGlassCapsule {
             Surface(role: assistantOpen ? "accent" : "plain", shape: .capsule) { HStack(spacing: 6) {
                 SymbolIcon(name: "sparkles", ink: assistantOpen ? "accentText" : "accent").frame(width: 13, height: 13)
                 Label(text: l10n("LoomDeveloper.Assistant"), role: .noteMedium, tone: assistantOpen ? "onAccent" : "primary").lineLimit(1)
-                CodeLabel(text: keyText("⌘K"), size: 11, ink: assistantOpen ? "accentText" : "secondary").lineLimit(1)
+                CodeLabel(text: "⌘K", size: 11, ink: assistantOpen ? "accentText" : "secondary").lineLimit(1)
             }.padding(h: 12).frame(height: 32) }
-        }.onTap { emit("tool", "assistantToggle") }.priority(3).tooltip(keyText(l10n("LoomDeveloper.TipAssistant"))).accessibility(label: keyText(l10n("LoomDeveloper.TipAssistant"))).id("assistantToggle")
+        }.onTap { emit("tool", "assistantToggle") }.priority(3).tooltip(l10n("LoomDeveloper.TipAssistant")).accessibility(label: l10n("LoomDeveloper.TipAssistant")).id("assistantToggle")
         HStack(spacing: 0) {
             ToolbarButton(image: "rectangle.bottomthird.inset.filled", identifier: "debugToggle", tip: l10n("LoomDeveloper.TipDebug"), selected: debugOpen)
         }.frame(height: 32).priority(3).id("panelGroup") }
@@ -784,7 +783,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                         }
                     }
                     Spacer().frame(height: 24)
-                    Label(text: keyText(l10n("LoomDeveloper.AssistantHint")), role: .callout, tone: .secondary).id("assistantHint")
+                    Label(text: l10n("LoomDeveloper.AssistantHint"), role: .callout, tone: .secondary).id("assistantHint")
                     Spacer()
                 }.padding(h: infoInset, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
             }.geometry($welcomeBox).contentInsets(top: 0, bottom: 0).grow(1).fillHeight().fillWidth() }.grow(1).fillHeight().clip().id("welcomeScroll")
@@ -959,7 +958,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                             }
                                             HStack(spacing: 6) {
                                                 TintedLabel(text: l10n("LoomDeveloper.LibraryHint"), font: 10, ink: "secondary").grow(1)
-                                                CompactButton(title: l10n("LoomDeveloper.LibraryInsert"), kind: .primary, weight: "semibold", enabled: isAddon() || (kindOf() == "screen" && ws.project.refusal == nil)).onTap { emit("insertLibrary", selected.id) }.padding(h: 8, v: 2).id("libraryInsert")
+                                                CompactButton(title: l10n("LoomDeveloper.LibraryInsert"), kind: .primary, weight: "semibold", enabled: isAddon() || isFile() || (kindOf() == "screen" && ws.project.refusal == nil)).onTap { emit("insertLibrary", selected.id) }.padding(h: 8, v: 2).id("libraryInsert")
                                             }
                                         }.padding(8).fillWidth() }.fillWidth().id("libraryDetail")
                                     }
@@ -1252,7 +1251,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
         }.padding(8).grow(1).fillWidth()
     }
 }.fillWidth().fillHeight() }.fillWidth().fillHeight()
-    if assistantOpen && !isSkin() {
+    if assistantOpen && hasAssistant() {
         HStack(spacing: 0) {
             Spacer()
             WorkspaceFloatingSurface { VStack(spacing: 0, alignment: .leading) {
