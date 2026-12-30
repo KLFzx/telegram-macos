@@ -11,7 +11,7 @@ find core-xprojects rust -path '*/build/*' -name unfinished 2>/dev/null | while 
 rm -rf "$root"/e/cache/lean-*
 echo "Engine staged after $SECONDS s"
 
-# The toolchain on Windows sometimes fails on a step that works the next time. The same errors twice are no accident.
+# The toolchain on Windows sometimes fails on a step that works the next time. An error in a source file or the same errors twice are no accident.
 before=
 for try in 1 2 3; do
     log="$root/build-$try.log"
@@ -23,6 +23,7 @@ for try in 1 2 3; do
     grep -aoE '[a-z0-9]+ failed, see' "$log" | cut -d' ' -f1 | sort -u | while read -r part; do
         echo "== $part"; cp core-xprojects/*/build/x64/build/"$part.log" "$root/" 2>/dev/null; tail -40 "$root/$part.log" | cut -c1-400
     done
+    clean < "$log" | grep -qaE '\.(swift|rs|c|cc|cpp|h|mm):[0-9]+:[0-9]+: (fatal )?error: ' && { echo "The sources don't compile"; break; }
     [ "$errors" = "$before" ] && break
     before="$errors"
     find core-xprojects rust -path '*/build/*' -name unfinished 2>/dev/null | while read -r file; do rm -rf "$(dirname "$file")"; done
