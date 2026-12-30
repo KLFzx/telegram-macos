@@ -9,7 +9,10 @@ import ui
 
 state button = ["image": "", "imageInset": 0]
 
-func feature(symbol, name, tint) = ["symbol": symbol, "tint": tint, "title": l10n("HiddenChats.About." + name + "Title"), "text": keyLabel(l10n("HiddenChats.About." + name + "Text"))]
+// Names the keys as this computer does. The tests call it, because keyLabel() itself is nil inside expect().
+func keyText(text) = keyLabel(text)
+
+func feature(symbol, name, tint) = ["symbol": symbol, "tint": tint, "title": l10n("HiddenChats.About." + name + "Title"), "text": keyText(l10n("HiddenChats.About." + name + "Text"))]
 func features() = [
     feature("eye.slash.fill", "OutOfSight", nil),
     feature("key.fill", "Phrase", nil),

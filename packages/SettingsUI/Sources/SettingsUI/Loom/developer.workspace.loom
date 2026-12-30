@@ -45,6 +45,9 @@ state toastRevision = nil
 state flashTimeout = nil
 state toastTimeout = nil
 
+// Names the keys as this computer does. The tests call it, because keyLabel() itself is nil inside expect().
+func keyText(text) = keyLabel(text)
+
 func clockWithSeconds(ts) {
     let p = dateParts(floor(ts))
     return padStart(str(p.hour), 2, "0") + ":" + padStart(str(p.minute), 2, "0") + ":" + padStart(str(p.second), 2, "0")
@@ -223,8 +226,8 @@ component IconButton(image, identifier, tip, selected = false, enabled = true) {
         .frame(width: 28, height: 28)
         .opacity(enabled ? 1 : 0.4)
         .disabled(!enabled)
-        .tooltip(keyLabel(tip))
-        .accessibility(label: keyLabel(tip))
+        .tooltip(keyText(tip))
+        .accessibility(label: keyText(tip))
         .id(identifier)
 }
 
@@ -233,8 +236,8 @@ component ToolbarButton(image, identifier, tip, selected = false, enabled = true
         .onTap { emit("tool", identifier) }
         .frame(width: 32, height: 32)
         .disabled(!enabled)
-        .tooltip(keyLabel(tip))
-        .accessibility(label: keyLabel(tip))
+        .tooltip(keyText(tip))
+        .accessibility(label: keyText(tip))
         .id(identifier)
 }
 
@@ -242,8 +245,8 @@ component NavButton(image, identifier, tip, selected) {
     ButtonFrame { SymbolIcon(name: image, ink: selected ? "accent" : "secondary").frame(width: 15, height: 15) }
         .onTap { emit("navigator", identifier) }
         .frame(width: 26, height: 24)
-        .tooltip(keyLabel(tip))
-        .accessibility(label: keyLabel(tip))
+        .tooltip(keyText(tip))
+        .accessibility(label: keyText(tip))
         .id("nav:\(identifier)")
 }
 
@@ -715,9 +718,9 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
             Surface(role: assistantOpen ? "accent" : "plain", shape: .capsule) { HStack(spacing: 6) {
                 SymbolIcon(name: "sparkles", ink: assistantOpen ? "accentText" : "accent").frame(width: 13, height: 13)
                 Label(text: l10n("LoomDeveloper.Assistant"), role: .noteMedium, tone: assistantOpen ? "onAccent" : "primary").lineLimit(1)
-                CodeLabel(text: keyLabel("⌘K"), size: 11, ink: assistantOpen ? "accentText" : "secondary").lineLimit(1)
+                CodeLabel(text: keyText("⌘K"), size: 11, ink: assistantOpen ? "accentText" : "secondary").lineLimit(1)
             }.padding(h: 12).frame(height: 32) }
-        }.onTap { emit("tool", "assistantToggle") }.priority(3).tooltip(keyLabel(l10n("LoomDeveloper.TipAssistant"))).accessibility(label: keyLabel(l10n("LoomDeveloper.TipAssistant"))).id("assistantToggle")
+        }.onTap { emit("tool", "assistantToggle") }.priority(3).tooltip(keyText(l10n("LoomDeveloper.TipAssistant"))).accessibility(label: keyText(l10n("LoomDeveloper.TipAssistant"))).id("assistantToggle")
         HStack(spacing: 0) {
             ToolbarButton(image: "rectangle.bottomthird.inset.filled", identifier: "debugToggle", tip: l10n("LoomDeveloper.TipDebug"), selected: debugOpen)
         }.frame(height: 32).priority(3).id("panelGroup") }
@@ -781,7 +784,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                         }
                     }
                     Spacer().frame(height: 24)
-                    Label(text: keyLabel(l10n("LoomDeveloper.AssistantHint")), role: .callout, tone: .secondary).id("assistantHint")
+                    Label(text: keyText(l10n("LoomDeveloper.AssistantHint")), role: .callout, tone: .secondary).id("assistantHint")
                     Spacer()
                 }.padding(h: infoInset, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
             }.geometry($welcomeBox).contentInsets(top: 0, bottom: 0).grow(1).fillHeight().fillWidth() }.grow(1).fillHeight().clip().id("welcomeScroll")

@@ -390,6 +390,6 @@ test "a skin has an editable source tree, Save and MCP setup without the add-on 
 
 test "the assistant button and the welcome page name the key as this computer does" {
     scenario("welcome")
-    expect(contains(element("assistantToggle").text, keyLabel("⌘K")))
-    expect(element("assistantHint").text == keyLabel("Open a project and press ⌘K to ask the assistant"))
+    expect(contains(element("assistantToggle").text, keyText("⌘K")))
+    expect(element("assistantHint").text == keyText("Open a project and press ⌘K to ask the assistant"))
 }
