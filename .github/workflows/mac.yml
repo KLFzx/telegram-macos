@@ -115,30 +115,34 @@ jobs:
         run: brew install --quiet meson nasm yasm autoconf automake libtool pkgconf
 
       - name: Build codecs
-        if: steps.codecs.outputs.cache-hit != 'true'
-        run: ci/native.sh "$ROOT" codecs "$PWD/native/codecs"
-      - if: steps.codecs.outputs.cache-hit != 'true'
+        id: build-codecs
+        if: ${{ !cancelled() && steps.codecs.outcome == 'success' && steps.codecs.outputs.cache-hit != 'true' }}
+        run: mkdir -p native/codecs && ci/native.sh "$ROOT" codecs "$PWD/native/codecs"
+      - if: ${{ !cancelled() && steps.build-codecs.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: native/codecs, key: '${{ fromJSON(needs.plan.outputs.plan).keys.codecs }}' }
 
       - name: Build webrtc
-        if: steps.webrtc.outputs.cache-hit != 'true'
-        run: ci/native.sh "$ROOT" webrtc "$PWD/native/webrtc"
-      - if: steps.webrtc.outputs.cache-hit != 'true'
+        id: build-webrtc
+        if: ${{ !cancelled() && steps.webrtc.outcome == 'success' && steps.webrtc.outputs.cache-hit != 'true' }}
+        run: mkdir -p native/webrtc && ci/native.sh "$ROOT" webrtc "$PWD/native/webrtc"
+      - if: ${{ !cancelled() && steps.build-webrtc.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: native/webrtc, key: '${{ fromJSON(needs.plan.outputs.plan).keys.webrtc }}' }
 
       - name: Build engines
-        if: steps.engines.outputs.cache-hit != 'true'
-        run: ci/native.sh "$ROOT" engines "$PWD/native/engines"
-      - if: steps.engines.outputs.cache-hit != 'true'
+        id: build-engines
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' && steps.engines.outputs.cache-hit != 'true' }}
+        run: mkdir -p native/engines && ci/native.sh "$ROOT" engines "$PWD/native/engines"
+      - if: ${{ !cancelled() && steps.build-engines.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: native/engines, key: '${{ fromJSON(needs.plan.outputs.plan).keys.engines }}' }
 
       - name: Build nova
-        if: steps.nova.outputs.cache-hit != 'true'
-        run: ci/native.sh "$ROOT" nova "$PWD/native/nova"
-      - if: steps.nova.outputs.cache-hit != 'true'
+        id: build-nova
+        if: ${{ !cancelled() && steps.nova.outcome == 'success' && steps.nova.outputs.cache-hit != 'true' }}
+        run: mkdir -p native/nova && ci/native.sh "$ROOT" nova "$PWD/native/nova"
+      - if: ${{ !cancelled() && steps.build-nova.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: native/nova, key: '${{ fromJSON(needs.plan.outputs.plan).keys.nova }}' }
 
