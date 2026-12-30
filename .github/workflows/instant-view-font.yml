@@ -8,7 +8,7 @@ permissions: { contents: read, actions: read }
 defaults: { run: { shell: bash } }
 env:
   BASE: 2555a5940b9685c2fa9178b1cc5cb5d6e4b87c63
-  CHANGE: 82d59399de645cc9413497cf03bb4db189b4008e
+  CHANGE: 751478f9ed7534e39aa515753114d5145de4ad3a
   APPS_OF_RUN: ''
   PYTHONUTF8: "1"
   PYTHONDONTWRITEBYTECODE: "1"
@@ -58,6 +58,7 @@ jobs:
         with: { name: 'pages-${{ matrix.os }}', path: out, if-no-files-found: ignore, retention-days: 30 }
   app:
     name: app ${{ matrix.version }}
+    if: false # the app of run 52684476167 has the same sources, only the page test changed
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
