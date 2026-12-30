@@ -1,9 +1,9 @@
 name: Page tests
 
-# The page tests of three packages before and after a change, with the project's own runner. Never part of a contribution.
+# All pages checked, and the page tests of DataUsageUI, before and after a change. Never part of a contribution.
 on:
   push:
-    branches: [ci-broken-page-tests]
+    branches: [ci-transcription]
 
 permissions:
   contents: read
@@ -13,8 +13,8 @@ defaults:
     shell: bash
 
 env:
-  TM: 5569cf71818b32cc792c98817e74dba5ab2d8690
-  AFTER: 067bc0d6d9312b3d46592ab396cfc5f371f461a0
+  TM: 57bd9206320181a11106cd6ba19e0160f6e0ef71
+  AFTER: 52f6e71531c475f6b4c3150885c4afa6fb0ba8f0
   PYTHONUTF8: "1"
   PYTHONDONTWRITEBYTECODE: "1"
   GIT_CONFIG_COUNT: 4
