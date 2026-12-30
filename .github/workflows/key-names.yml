@@ -36,11 +36,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, windows-2022]
         part: [tests, pictures]
         include:
           - { os: ubuntu-24.04, root: /home/runner/w }
-          - { os: windows-2025, root: /d/w }
+          - { os: windows-2022, root: /d/w }
     env:
       ROOT: ${{ matrix.root }}
     steps:
