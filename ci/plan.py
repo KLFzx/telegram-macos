@@ -75,7 +75,7 @@ def make():
         plan |= {"loom_repo": loom[0], "loom_sha": resolve(*loom)}
     if gpui:
         plan |= {"gpui_repo": gpui[0], "gpui_sha": resolve(*gpui)}
-    plan["ios_sha"] = resolve(IOS, IOS_BRANCH)
+    plan["ios_sha"] = resolve(IOS, one("ios_ref", r"[\w./-]+") or IOS_BRANCH)
     recipe = hashlib.sha256(b"".join((HERE / name).read_bytes() for name in RECIPE)).hexdigest()
     plan["app_key"] = hashlib.sha256(json.dumps([plan["sha"], plan["loom_sha"], plan["gpui_sha"], plan["ios_sha"], recipe]).encode()).hexdigest()[:20]
     plan["keep_state"] = "true" if is_base else "false"

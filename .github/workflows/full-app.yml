@@ -14,6 +14,7 @@ on:
       loom_repo: { description: 'Its repository (empty: Loom of this fork)', type: string }
       gpui_ref: { description: 'gpui instead of the pinned commit: branch or commit', type: string }
       gpui_repo: { description: 'Its repository (empty: gpui of this fork)', type: string }
+      ios_ref: { description: 'Commit of Telegram-iOS (empty: its branch loom-macos-pin)', type: string }
       open: { description: 'Screen ids for --open, with spaces (empty: the chat list)', type: string }
       steps: { description: 'More options before the picture, such as --click 60,220', type: string }
       systems: { description: 'Systems', type: choice, options: [both, linux, windows], default: both }
