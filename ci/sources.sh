@@ -11,6 +11,8 @@ again git submodule update -q --init --depth 1 -- packages/Loom
 if [ -n "${LOOM_REV:-}" ]; then
     again git -C packages/Loom fetch -q --depth 1 https://github.com/TelegramMessenger/Loom "$LOOM_REV"
     git -C packages/Loom checkout -q FETCH_HEAD
+    cargo metadata --manifest-path rust/Cargo.toml --format-version 1 > /dev/null # the newer Loom needs a newer lock file
+    git diff --stat -- rust/Cargo.lock
 fi
 git log -1 --format='telegram-macos %H %s'
 git -C packages/Loom log -1 --format='Loom %H %s'

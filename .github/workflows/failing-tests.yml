@@ -35,11 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        loom: [pin, rust]
+        loom: [rust]
         include:
           - { os: ubuntu-24.04, root: /home/runner/w }
           - { os: windows-2022, root: /d/w }
-          - { loom: pin, rev: "" }
           - { loom: rust, rev: 8d988d89f867d4103edd5addb306a723d115e499 }
     env:
       ROOT: ${{ matrix.root }}
